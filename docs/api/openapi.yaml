@@ -1,0 +1,1376 @@
+openapi: 3.1.1
+info:
+  title: SmartTani MVP
+  version: 0.1.0-draft
+  description: Kontrak usulan. Endpoint belum diimplementasikan. Lihat docs/api/API-CONTRACT.md dan docs/specs/SYSTEM.md.
+servers:
+  - url: /api/v1
+security:
+  - session: []
+paths:
+  /session:
+    get:
+      operationId: getSession
+      summary: Baca role dan mode sesi aktif
+      responses:
+        '200':
+          description: Sesi aktif
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Session' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /demo/session:
+    post:
+      operationId: startDemoSession
+      summary: Mulai sesi demo terisolasi
+      description: Buat atau gunakan kembali sesi demo aktif. Akun pilot aktif perlu keluar terlebih dahulu.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [persona]
+              properties:
+                persona: { enum: [farmer, buyer] }
+      responses:
+        '200':
+          description: Sesi demo aktif dengan cookie HttpOnly, Secure pada HTTPS, dan SameSite
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Session' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  /pilot:
+    get:
+      operationId: getPilotProfile
+      summary: Baca profil dan template yang sesuai dataset
+      responses:
+        '200':
+          description: Profil aktif
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Pilot' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /seasonal-risk:
+    get:
+      operationId: getSeasonalRisk
+      summary: Baca indikasi cuaca untuk komoditas dan periode tanam
+      parameters:
+        - { name: cropId, in: query, required: true, schema: { type: string, minLength: 1 } }
+        - { name: plantingDate, in: query, required: true, schema: { type: string, format: date } }
+        - { name: waterSource, in: query, required: false, schema: { $ref: '#/components/schemas/WaterSource' } }
+      responses:
+        '200':
+          description: Risiko atau status data tidak tersedia. Lokasi berasal dari profil pilot.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Risk' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /plans:
+    get:
+      operationId: listPlans
+      summary: Daftar rencana milik petani atau sesi demo
+      parameters:
+        - { name: cursor, in: query, schema: { type: string } }
+      responses:
+        '200':
+          description: Halaman rencana milik sesi aktif
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items, nextCursor]
+                properties:
+                  items: { type: array, items: { $ref: '#/components/schemas/PlanSummary' } }
+                  nextCursor: { type: [string, 'null'] }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+    post:
+      operationId: createPlan
+      summary: Buat draf baru
+      parameters:
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/DraftInput' }
+      responses:
+        '201':
+          description: Draf baru atau hasil operasi semula jika key diputar ulang
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Plan' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /plans/{planId}:
+    parameters:
+      - { $ref: '#/components/parameters/PlanId' }
+    get:
+      operationId: getPlan
+      summary: Baca draf dan referensi simulasi terakhir
+      responses:
+        '200':
+          description: Rencana milik sesi aktif
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Plan' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /plans/{planId}/draft:
+    parameters:
+      - { $ref: '#/components/parameters/PlanId' }
+    put:
+      operationId: saveDraft
+      summary: Ganti input draf bila versi masih sama
+      parameters:
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [expectedVersion, input]
+              properties:
+                expectedVersion: { $ref: '#/components/schemas/Version' }
+                input: { $ref: '#/components/schemas/DraftInput' }
+      responses:
+        '200':
+          description: Draf yang tersimpan
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Plan' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /plans/{planId}/simulations:
+    parameters:
+      - { $ref: '#/components/parameters/PlanId' }
+    post:
+      operationId: simulatePlan
+      summary: Hitung dan simpan hasil untuk versi draf yang aktif
+      parameters:
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [expectedVersion]
+              properties:
+                expectedVersion: { $ref: '#/components/schemas/Version' }
+      responses:
+        '200':
+          description: Hasil simulasi untuk snapshot draf dan realisasi yang sama
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Simulation' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  /plans/{planId}/simulations/{simulationId}:
+    parameters:
+      - { $ref: '#/components/parameters/PlanId' }
+      - { $ref: '#/components/parameters/SimulationId' }
+    get:
+      operationId: getSimulation
+      summary: Baca satu revisi hasil untuk tampilan dan cetak
+      responses:
+        '200':
+          description: Revisi hasil dengan snapshot input privat dan langkah cadangan
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Simulation' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /plans/{planId}/simulations/{simulationId}/explanation:
+    parameters:
+      - { $ref: '#/components/parameters/PlanId' }
+      - { $ref: '#/components/parameters/SimulationId' }
+    post:
+      operationId: explainSimulation
+      summary: Minta teks hasil atau draf surat untuk revisi yang dimiliki
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [purpose]
+              properties:
+                purpose: { enum: [summary, restructuring_draft] }
+      responses:
+        '200':
+          description: Teks tervalidasi atau template. Perhitungan tidak berubah.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [source, text]
+                properties:
+                  source: { enum: [ai, template] }
+                  text: { type: string, minLength: 1 }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+  "/catalog":
+    "get":
+      "operationId": "listCatalog"
+      "summary": "Lihat penawaran aktif"
+      "description": "Publik melihat pilot, sesi demo melihat katalognya sendiri."
+      "security": [{},{"session":[]}]
+      "parameters": [{"name":"cursor","in":"query","schema":{"type":"string","minLength":1}},{"name":"cropId","in":"query","schema":{"type":"string","minLength":1}}]
+      "responses":
+        "200":
+          "description": "Lihat penawaran aktif"
+          "content":
+            "application/json":
+              "schema":
+                "type": "object"
+                "additionalProperties": false
+                "required": ["items","nextCursor"]
+                "properties":
+                  "items":
+                    "type": "array"
+                    "items":
+                      "$ref": "#/components/schemas/PublicOffer"
+                  "nextCursor":
+                    "type": ["string","null"]
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "422":
+          "$ref": "#/components/responses/Unprocessable"
+  "/catalog/{offerId}":
+    "parameters": [{"$ref":"#/components/parameters/OfferId"}]
+    "get":
+      "operationId": "getCatalogOffer"
+      "summary": "Baca satu penawaran aktif"
+      "security": [{},{"session":[]}]
+      "responses":
+        "200":
+          "description": "Baca satu penawaran aktif"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/PublicOffer"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "422":
+          "$ref": "#/components/responses/Unprocessable"
+  "/plans/{planId}/offer":
+    "parameters": [{"$ref":"#/components/parameters/PlanId"}]
+    "get":
+      "operationId": "getOwnOffer"
+      "summary": "Baca penawaran milik sendiri"
+      "responses":
+        "200":
+          "description": "Baca penawaran milik sendiri"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Offer"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "422":
+          "$ref": "#/components/responses/Unprocessable"
+    "put":
+      "operationId": "saveOffer"
+      "summary": "Buat atau ubah penawaran"
+      "description": "Versi nol saat membuat. Perubahan volume tidak boleh melanggar komitmen aktif."
+      "parameters": [{"$ref":"#/components/parameters/IdempotencyKey"}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "type": "object"
+              "additionalProperties": false
+              "required": ["expectedVersion","input"]
+              "properties":
+                "expectedVersion":
+                  "type": "integer"
+                  "minimum": 0
+                "input":
+                  "$ref": "#/components/schemas/OfferInput"
+      "responses":
+        "200":
+          "description": "Buat atau ubah penawaran"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Offer"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "422":
+          "$ref": "#/components/responses/Unprocessable"
+  "/plans/{planId}/offer/status":
+    "parameters": [{"$ref":"#/components/parameters/PlanId"}]
+    "put":
+      "operationId": "changeOfferStatus"
+      "summary": "Terbitkan atau tutup penawaran"
+      "parameters": [{"$ref":"#/components/parameters/IdempotencyKey"}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "type": "object"
+              "additionalProperties": false
+              "required": ["expectedVersion","status"]
+              "properties":
+                "expectedVersion":
+                  "$ref": "#/components/schemas/Version"
+                "status":
+                  "type": "string"
+                  "enum": ["published","closed"]
+      "responses":
+        "200":
+          "description": "Terbitkan atau tutup penawaran"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Offer"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "422":
+          "$ref": "#/components/responses/Unprocessable"
+  "/catalog/{offerId}/interests":
+    "parameters": [{"$ref":"#/components/parameters/OfferId"}]
+    "get":
+      "operationId": "listOfferInterests"
+      "summary": "Daftar minat untuk penawaran milik petani"
+      "parameters": [{"name":"cursor","in":"query","schema":{"type":"string","minLength":1}}]
+      "responses":
+        "200":
+          "description": "Daftar minat untuk penawaran milik petani"
+          "content":
+            "application/json":
+              "schema":
+                "type": "object"
+                "additionalProperties": false
+                "required": ["items","nextCursor"]
+                "properties":
+                  "items":
+                    "type": "array"
+                    "items":
+                      "$ref": "#/components/schemas/Interest"
+                  "nextCursor":
+                    "type": ["string","null"]
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "422":
+          "$ref": "#/components/responses/Unprocessable"
+    "post":
+      "operationId": "submitInterest"
+      "summary": "Ajukan minat beli"
+      "description": "Satu minat pending per pembeli per penawaran. Minat pending tidak mengurangi volume."
+      "parameters": [{"$ref":"#/components/parameters/IdempotencyKey"}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "$ref": "#/components/schemas/SaleTerms"
+      "responses":
+        "201":
+          "description": "Ajukan minat beli"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Interest"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "422":
+          "$ref": "#/components/responses/Unprocessable"
+  "/me/interests":
+    "get":
+      "operationId": "listOwnInterests"
+      "summary": "Daftar minat sendiri"
+      "parameters": [{"name":"cursor","in":"query","schema":{"type":"string","minLength":1}}]
+      "responses":
+        "200":
+          "description": "Daftar minat sendiri"
+          "content":
+            "application/json":
+              "schema":
+                "type": "object"
+                "additionalProperties": false
+                "required": ["items","nextCursor"]
+                "properties":
+                  "items":
+                    "type": "array"
+                    "items":
+                      "$ref": "#/components/schemas/Interest"
+                  "nextCursor":
+                    "type": ["string","null"]
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "422":
+          "$ref": "#/components/responses/Unprocessable"
+  "/interests/{interestId}":
+    "parameters": [{"$ref":"#/components/parameters/InterestId"}]
+    "get":
+      "operationId": "getInterest"
+      "summary": "Baca minat sebagai pihak terkait"
+      "responses":
+        "200":
+          "description": "Baca minat sebagai pihak terkait"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Interest"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "422":
+          "$ref": "#/components/responses/Unprocessable"
+  "/interests/{interestId}/status":
+    "parameters": [{"$ref":"#/components/parameters/InterestId"}]
+    "put":
+      "operationId": "changeInterestStatus"
+      "summary": "Terima, tolak, tarik atau batalkan minat"
+      "description": "Saat menerima, konfirmasi sellerCostIdr termasuk nol. Server memeriksa kapasitas dan membuat satu ID kesepakatan secara atomik."
+      "parameters": [{"$ref":"#/components/parameters/IdempotencyKey"}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "type": "object"
+              "additionalProperties": false
+              "required": ["expectedVersion","status"]
+              "properties":
+                "expectedVersion":
+                  "$ref": "#/components/schemas/Version"
+                "status":
+                  "type": "string"
+                  "enum": ["accepted","rejected","withdrawn","cancelled"]
+                "sellerCostIdr":
+                  "$ref": "#/components/schemas/Rupiah"
+      "responses":
+        "200":
+          "description": "Terima, tolak, tarik atau batalkan minat"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Interest"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "422":
+          "$ref": "#/components/responses/Unprocessable"
+  "/interests/{interestId}/contact":
+    "parameters": [{"$ref":"#/components/parameters/InterestId"}]
+    "get":
+      "operationId": "getCounterpartyContact"
+      "summary": "Baca kontak dari izin pihak lain yang aktif"
+      "responses":
+        "200":
+          "description": "Baca kontak dari izin pihak lain yang aktif"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/ContactGrant"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "422":
+          "$ref": "#/components/responses/Unprocessable"
+    "put":
+      "operationId": "updateContactGrant"
+      "summary": "Bagikan atau cabut akses ke kontak sendiri"
+      "description": "Hanya setelah diterima, untuk pihak terkait selama maksimal tujuh hari. Cabut akses saat batal."
+      "parameters": [{"$ref":"#/components/parameters/IdempotencyKey"}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "oneOf": [{"type":"object","additionalProperties":false,"required":["action","phone"],"properties":{"action":{"const":"share"},"phone":{"type":"string","pattern":"^\\+[1-9][0-9]{7,14}$"}}},{"type":"object","additionalProperties":false,"required":["action"],"properties":{"action":{"const":"revoke"}}}]
+      "responses":
+        "200":
+          "description": "Bagikan atau cabut akses ke kontak sendiri"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/ContactGrant"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "422":
+          "$ref": "#/components/responses/Unprocessable"
+  "/plans/{planId}/sales":
+    "parameters": [{"$ref":"#/components/parameters/PlanId"}]
+    "get":
+      "operationId": "listSales"
+      "summary": "Daftar kesepakatan dari kedua jalur"
+      "parameters": [{"name":"cursor","in":"query","schema":{"type":"string","minLength":1}}]
+      "responses":
+        "200":
+          "description": "Daftar kesepakatan dari kedua jalur"
+          "content":
+            "application/json":
+              "schema":
+                "type": "object"
+                "additionalProperties": false
+                "required": ["items","nextCursor"]
+                "properties":
+                  "items":
+                    "type": "array"
+                    "items":
+                      "$ref": "#/components/schemas/Sale"
+                  "nextCursor":
+                    "type": ["string","null"]
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "422":
+          "$ref": "#/components/responses/Unprocessable"
+    "post":
+      "operationId": "createOfflineSale"
+      "summary": "Catat kesepakatan offline"
+      "parameters": [{"$ref":"#/components/parameters/IdempotencyKey"}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "type": "object"
+              "additionalProperties": false
+              "required": ["label","terms","sellerCostIdr"]
+              "properties":
+                "label":
+                  "type": "string"
+                  "minLength": 1
+                "terms":
+                  "$ref": "#/components/schemas/SaleTerms"
+                "sellerCostIdr":
+                  "$ref": "#/components/schemas/Rupiah"
+      "responses":
+        "201":
+          "description": "Catat kesepakatan offline"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Sale"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "422":
+          "$ref": "#/components/responses/Unprocessable"
+  "/plans/{planId}/sales/{saleId}/status":
+    "parameters": [{"$ref":"#/components/parameters/PlanId"},{"$ref":"#/components/parameters/SaleId"}]
+    "put":
+      "operationId": "cancelOfflineSale"
+      "summary": "Batalkan kesepakatan offline"
+      "description": "Kesepakatan katalog memakai status minat. Pembatalan tetap menyisakan riwayat."
+      "parameters": [{"$ref":"#/components/parameters/IdempotencyKey"}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "type": "object"
+              "additionalProperties": false
+              "required": ["expectedVersion","status"]
+              "properties":
+                "expectedVersion":
+                  "$ref": "#/components/schemas/Version"
+                "status":
+                  "const": "cancelled"
+      "responses":
+        "200":
+          "description": "Batalkan kesepakatan offline"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Sale"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "422":
+          "$ref": "#/components/responses/Unprocessable"
+  "/plans/{planId}/actuals":
+    "parameters": [{"$ref":"#/components/parameters/PlanId"}]
+    "get":
+      "operationId": "getActuals"
+      "summary": "Baca realisasi dan kewajiban tersisa"
+      "responses":
+        "200":
+          "description": "Baca realisasi dan kewajiban tersisa"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Actuals"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "422":
+          "$ref": "#/components/responses/Unprocessable"
+    "post":
+      "operationId": "recordCashEvent"
+      "summary": "Catat kejadian kas aktual"
+      "description": "Pembayaran boleh parsial. Setelah tutup musim, catat hanya penerimaan dan pembayaran kewajiban yang sudah ada."
+      "parameters": [{"$ref":"#/components/parameters/IdempotencyKey"}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "type": "object"
+              "additionalProperties": false
+              "required": ["expectedVersion","event"]
+              "properties":
+                "expectedVersion":
+                  "$ref": "#/components/schemas/Version"
+                "event":
+                  "$ref": "#/components/schemas/ActualCashEvent"
+      "responses":
+        "201":
+          "description": "Catat kejadian kas aktual"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Actuals"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "422":
+          "$ref": "#/components/responses/Unprocessable"
+  /plans/{planId}/actuals/corrections:
+    parameters:
+      - { $ref: '#/components/parameters/PlanId' }
+    post:
+      operationId: correctCashEvent
+      summary: Koreksi nominal kas dengan menyimpan riwayat
+      description: Boleh oleh pemilik setelah musim ditutup. Catatan pengganti memakai tanggal efektif dan referensi awal.
+      parameters:
+        - { $ref: '#/components/parameters/IdempotencyKey' }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [expectedVersion, eventId, correctedAmountIdr, reason]
+              properties:
+                expectedVersion: { $ref: '#/components/schemas/Version' }
+                eventId: { type: string, format: uuid }
+                correctedAmountIdr: { $ref: '#/components/schemas/Rupiah' }
+                reason: { type: string, minLength: 1, maxLength: 200, pattern: '\S' }
+      responses:
+        '201':
+          description: Ringkasan realisasi dan riwayat setelah koreksi
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Actuals' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Conflict' }
+        '422': { $ref: '#/components/responses/Unprocessable' }
+  "/plans/{planId}/actuals/harvest":
+    "parameters": [{"$ref":"#/components/parameters/PlanId"}]
+    "put":
+      "operationId": "recordHarvest"
+      "summary": "Catat hasil panen aktual"
+      "parameters": [{"$ref":"#/components/parameters/IdempotencyKey"}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "type": "object"
+              "additionalProperties": false
+              "required": ["expectedVersion","harvestedKg","date"]
+              "properties":
+                "expectedVersion":
+                  "$ref": "#/components/schemas/Version"
+                "harvestedKg":
+                  "type": "number"
+                  "minimum": 0
+                  "multipleOf": 0.001
+                "date":
+                  "type": "string"
+                  "format": "date"
+      "responses":
+        "200":
+          "description": "Catat hasil panen aktual"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Actuals"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "422":
+          "$ref": "#/components/responses/Unprocessable"
+  "/plans/{planId}/close":
+    "parameters": [{"$ref":"#/components/parameters/PlanId"}]
+    "post":
+      "operationId": "closeSeason"
+      "summary": "Tutup musim"
+      "description": "Hasil panen mesti dicatat, termasuk nol. Tutup penawaran dan minat pending; tagihan atau angsuran tetap dapat diselesaikan."
+      "parameters": [{"$ref":"#/components/parameters/IdempotencyKey"}]
+      "requestBody":
+        "required": true
+        "content":
+          "application/json":
+            "schema":
+              "type": "object"
+              "additionalProperties": false
+              "required": ["expectedVersion"]
+              "properties":
+                "expectedVersion":
+                  "$ref": "#/components/schemas/Version"
+      "responses":
+        "200":
+          "description": "Tutup musim"
+          "content":
+            "application/json":
+              "schema":
+                "$ref": "#/components/schemas/Actuals"
+        "400":
+          "$ref": "#/components/responses/BadRequest"
+        "401":
+          "$ref": "#/components/responses/Unauthorized"
+        "403":
+          "$ref": "#/components/responses/Forbidden"
+        "404":
+          "$ref": "#/components/responses/NotFound"
+        "409":
+          "$ref": "#/components/responses/Conflict"
+        "422":
+          "$ref": "#/components/responses/Unprocessable"
+components:
+  securitySchemes:
+    session:
+      type: apiKey
+      in: cookie
+      name: smarttani_session
+  parameters:
+    PlanId: { name: planId, in: path, required: true, schema: { type: string, minLength: 1 } }
+    SimulationId: { name: simulationId, in: path, required: true, schema: { type: string, minLength: 1 } }
+    OfferId: { name: offerId, in: path, required: true, schema: { type: string, minLength: 1 } }
+    SaleId: { name: saleId, in: path, required: true, schema: { type: string, minLength: 1 } }
+    InterestId: { name: interestId, in: path, required: true, schema: { type: string, minLength: 1 } }
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: Gunakan key yang sama untuk retry operasi dan payload yang sama.
+      schema: { type: string, format: uuid }
+  responses:
+    BadRequest:
+      description: JSON atau parameter tidak valid
+      content: { application/json: { schema: { $ref: '#/components/schemas/Problem' } } }
+    Unauthorized:
+      description: Sesi tidak ada atau kedaluwarsa
+      content: { application/json: { schema: { $ref: '#/components/schemas/Problem' } } }
+    Forbidden:
+      description: Role atau asal request tidak diizinkan
+      content: { application/json: { schema: { $ref: '#/components/schemas/Problem' } } }
+    NotFound:
+      description: Resource tidak ada di cakupan akses
+      content: { application/json: { schema: { $ref: '#/components/schemas/Problem' } } }
+    Conflict:
+      description: Versi draf berubah, key dipakai dengan payload berbeda, atau sesi pilot masih aktif
+      content: { application/json: { schema: { $ref: '#/components/schemas/Problem' } } }
+    Unprocessable:
+      description: Input tidak memenuhi aturan bisnis
+      content: { application/json: { schema: { $ref: '#/components/schemas/Problem' } } }
+    TooManyRequests:
+      description: Batas permintaan tercapai. Ringkasan deterministik tetap tersedia.
+      headers:
+        Retry-After: { schema: { type: integer, minimum: 1 } }
+      content: { application/json: { schema: { $ref: '#/components/schemas/Problem' } } }
+  schemas:
+    Rupiah:
+      description: Nominal rupiah nonnegatif dan bulat
+      type: integer
+      minimum: 0
+      maximum: 9007199254740991
+    SignedRupiah:
+      type: integer
+      minimum: -9007199254740991
+      maximum: 9007199254740991
+    Version: { type: integer, minimum: 1 }
+    Month: { type: string, pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$' }
+    WaterSource: { enum: [rainfed, irrigation, other, unknown] }
+    Session:
+      type: object
+      required: [role, mode]
+      properties:
+        role: { enum: [farmer, buyer] }
+        mode: { enum: [pilot, demo] }
+    Pilot:
+      type: object
+      required: [villageId, label, profileVersion, provenance, crops]
+      properties:
+        villageId: { type: string }
+        label: { type: string }
+        profileVersion: { type: string }
+        provenance: { enum: [synthetic, verified_pilot] }
+        crops:
+          type: array
+          items:
+            type: object
+            required: [id, label, templateVersion, defaults]
+            properties:
+              id: { type: string }
+              label: { type: string }
+              templateVersion: { type: string }
+              defaults: { $ref: '#/components/schemas/DraftInput' }
+    Risk:
+      type: object
+      required: [status, category, reasons, suggestedCropIds, snapshot]
+      properties:
+        status: { enum: [fresh, stale, unavailable] }
+        category: { enum: [low, medium, high, unknown] }
+        reasons:
+          type: array
+          items:
+            type: object
+            required: [month, code]
+            properties:
+              month: { $ref: '#/components/schemas/Month' }
+              code: { enum: [below_rainfall_range, above_rainfall_range, missing_data, within_range] }
+        suggestedCropIds: { type: array, items: { type: string }, uniqueItems: true }
+        snapshot:
+          oneOf:
+            - type: 'null'
+            - type: object
+              required: [id, model, issuedAt, fetchedAt, expiresAt, provenance]
+              properties:
+                id: { type: string }
+                model: { type: string }
+                issuedAt: { type: string, format: date-time }
+                fetchedAt: { type: string, format: date-time }
+                expiresAt: { type: string, format: date-time }
+                provenance: { enum: [synthetic, provider] }
+    CashEvent:
+      type: object
+      additionalProperties: false
+      required: [date, amountIdr]
+      properties:
+        date: { type: string, format: date }
+        amountIdr: { $ref: '#/components/schemas/Rupiah' }
+    ScenarioInput:
+      type: object
+      additionalProperties: false
+      required: [yieldKg, pricePerKgIdr]
+      properties:
+        yieldKg: { type: number, minimum: 0, multipleOf: 0.001 }
+        pricePerKgIdr: { $ref: '#/components/schemas/Rupiah' }
+    DraftInput:
+      type: object
+      additionalProperties: false
+      description: Semua field dapat diisi bertahap. Simulasi memerlukan input lengkap serta tepat tiga skenario.
+      properties:
+        cropId: { type: string, minLength: 1 }
+        templateVersion: { type: string, minLength: 1 }
+        areaHa: { type: number, exclusiveMinimum: 0, multipleOf: 0.0001 }
+        waterSource: { $ref: '#/components/schemas/WaterSource' }
+        plantingDate: { type: string, format: date }
+        saleDate: { type: string, format: date }
+        ownCashIdr: { $ref: '#/components/schemas/Rupiah' }
+        closingReserveTargetIdr: { $ref: '#/components/schemas/Rupiah' }
+        fundingMode: { enum: [self_funded, loan_planned, active_loan] }
+        expectedHarvestKg: { type: number, minimum: 0, multipleOf: 0.001 }
+        budget: { type: array, items: { $ref: '#/components/schemas/BudgetItem' } }
+        selectedSaleIds: { type: array, uniqueItems: true, items: { type: string, minLength: 1 } }
+        useFallbackSale: { type: boolean, default: false }
+        loan:
+          oneOf:
+            - type: 'null'
+            - type: object
+              additionalProperties: false
+              required: [disbursement, installments]
+              properties:
+                disbursement: { $ref: '#/components/schemas/CashEvent' }
+                installments: { type: array, minItems: 1, items: { $ref: '#/components/schemas/Installment' } }
+        scenarios:
+          type: object
+          additionalProperties: false
+          properties:
+            success: { $ref: '#/components/schemas/ScenarioInput' }
+            partial: { $ref: '#/components/schemas/ScenarioInput' }
+            failure: { $ref: '#/components/schemas/ScenarioInput' }
+    PlanSummary:
+      type: object
+      required: [id, status, draftVersion, latestSimulationId, updatedAt]
+      properties:
+        id: { type: string }
+        status: { enum: [draft, simulated, closed] }
+        draftVersion: { $ref: '#/components/schemas/Version' }
+        latestSimulationId: { type: [string, 'null'] }
+        updatedAt: { type: string, format: date-time }
+    Plan:
+      allOf:
+        - { $ref: '#/components/schemas/PlanSummary' }
+        - type: object
+          required: [input]
+          properties:
+            input: { $ref: '#/components/schemas/DraftInput' }
+    ScenarioResult:
+      type: object
+      required: [revenueIdr, operatingProfitIdr, closingCashIdr, breakEvenPriceIdr, firstDeficitDate, cashPositions, unfulfilledSaleKg, saleAllocations]
+      properties:
+        revenueIdr: { $ref: '#/components/schemas/Rupiah' }
+        operatingProfitIdr: { $ref: '#/components/schemas/SignedRupiah' }
+        closingCashIdr: { $ref: '#/components/schemas/SignedRupiah' }
+        breakEvenPriceIdr:
+          oneOf: [{ $ref: '#/components/schemas/Rupiah' }, { type: 'null' }]
+        firstDeficitDate: { type: [string, 'null'], format: date }
+        cashPositions: { type: array, items: { $ref: '#/components/schemas/CashPosition' } }
+        unfulfilledSaleKg: { type: number, minimum: 0 }
+        saleAllocations:
+          type: array
+          items:
+            type: object
+            required: [saleId, allocatedKg, unfulfilledKg, paymentDate, forecastCashIdr]
+            properties:
+              saleId: { type: string }
+              allocatedKg: { type: number, minimum: 0 }
+              unfulfilledKg: { type: number, minimum: 0 }
+              paymentDate: { type: string, format: date }
+              forecastCashIdr: { $ref: '#/components/schemas/Rupiah' }
+    Simulation:
+      type: object
+      required: [id, planId, draftVersion, actualsVersion, engineVersion, assumptionsVersion, createdAt, input, risk, scenarios, fundingCostIdr, additionalReserveIdr, contingencyActions]
+      properties:
+        id: { type: string }
+        planId: { type: string }
+        draftVersion: { $ref: '#/components/schemas/Version' }
+        actualsVersion: { $ref: '#/components/schemas/Version' }
+        engineVersion: { type: string }
+        assumptionsVersion: { type: string }
+        createdAt: { type: string, format: date-time }
+        input: { $ref: '#/components/schemas/DraftInput' }
+        risk: { $ref: '#/components/schemas/Risk' }
+        scenarios:
+          type: object
+          required: [success, partial, failure]
+          properties:
+            success: { $ref: '#/components/schemas/ScenarioResult' }
+            partial: { $ref: '#/components/schemas/ScenarioResult' }
+            failure: { $ref: '#/components/schemas/ScenarioResult' }
+        fundingCostIdr: { $ref: '#/components/schemas/Rupiah' }
+        additionalReserveIdr: { $ref: '#/components/schemas/Rupiah' }
+        contingencyActions:
+          type: array
+          items: { type: string }
+    Problem:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          enum: [BAD_REQUEST, UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, STALE_VERSION, IDEMPOTENCY_CONFLICT, ACTIVE_PILOT_SESSION, VALIDATION_FAILED, RATE_LIMITED, OFFER_INACTIVE, VOLUME_CONFLICT, STATUS_CONFLICT, SALE_ASSUMPTION_CHANGED]
+        message: { type: string }
+        fieldErrors:
+          type: object
+          additionalProperties: { type: string }
+    "BudgetItem":
+      "type": "object"
+      "additionalProperties": false
+      "required": ["id","stage","label","quantity","unit","unitCostIdr","date"]
+      properties:
+        id: { type: string, format: uuid, description: ID stabil yang tetap sama setelah pengeluaran aktual dicatat }
+        closed: { type: boolean, default: false, description: Menutup sisa proyeksi item tanpa menghapus pengeluaran aktual }
+        "stage":
+          "type": "string"
+          "enum": ["preparation","planting","maintenance","harvest","postharvest"]
+        "label":
+          "type": "string"
+          "minLength": 1
+          "maxLength": 100
+        "quantity":
+          "type": "number"
+          "multipleOf": 0.001
+          "exclusiveMinimum": 0
+        "unit":
+          "type": "string"
+          "enum": ["kg","litre","unit","day","service"]
+        "unitCostIdr":
+          "$ref": "#/components/schemas/Rupiah"
+        "date":
+          "type": "string"
+          "format": "date"
+    "SaleTerms":
+      "type": "object"
+      "additionalProperties": false
+      "required": ["quantityKg","pricePerKgIdr","pickupDate","paymentDate","handover"]
+      "properties":
+        "quantityKg":
+          "type": "number"
+          "multipleOf": 0.001
+          "exclusiveMinimum": 0
+        "pricePerKgIdr":
+          "$ref": "#/components/schemas/Rupiah"
+        "pickupDate":
+          "type": "string"
+          "format": "date"
+        "paymentDate":
+          "type": "string"
+          "format": "date"
+        "handover":
+          "type": "string"
+          "enum": ["buyer_pickup","farmer_delivery"]
+    "OfferInput":
+      "type": "object"
+      "additionalProperties": false
+      "required": ["quantityKg","minimumKg","indicativePriceIdr","windowStart","windowEnd","expiresAt"]
+      "properties":
+        "quantityKg":
+          "type": "number"
+          "multipleOf": 0.001
+          "exclusiveMinimum": 0
+        "minimumKg":
+          "type": "number"
+          "multipleOf": 0.001
+          "exclusiveMinimum": 0
+        "indicativePriceIdr":
+          "$ref": "#/components/schemas/Rupiah"
+        "windowStart":
+          "type": "string"
+          "format": "date"
+        "windowEnd":
+          "type": "string"
+          "format": "date"
+        "expiresAt":
+          "type": "string"
+          "format": "date-time"
+    "PublicOffer":
+      "type": "object"
+      "additionalProperties": false
+      "required": ["id","cropId","cropLabel","areaLabel","availableKg","minimumKg","indicativePriceIdr","windowStart","windowEnd","expiresAt"]
+      "properties":
+        "id":
+          "type": "string"
+          "minLength": 1
+        "cropId":
+          "type": "string"
+          "minLength": 1
+        "cropLabel":
+          "type": "string"
+          "minLength": 1
+        "areaLabel":
+          "type": "string"
+          "minLength": 1
+        "availableKg":
+          "type": "number"
+          "minimum": 0
+          "multipleOf": 0.001
+        "minimumKg":
+          "type": "number"
+          "multipleOf": 0.001
+          "exclusiveMinimum": 0
+        "indicativePriceIdr":
+          "$ref": "#/components/schemas/Rupiah"
+        "windowStart":
+          "type": "string"
+          "format": "date"
+        "windowEnd":
+          "type": "string"
+          "format": "date"
+        "expiresAt":
+          "type": "string"
+          "format": "date-time"
+    "Offer":
+      "type": "object"
+      "additionalProperties": false
+      "required": ["id","planId","status","version","input","availableKg"]
+      "properties":
+        "id":
+          "type": "string"
+          "minLength": 1
+        "planId":
+          "type": "string"
+          "minLength": 1
+        "status":
+          "type": "string"
+          "enum": ["draft","published","closed","expired"]
+        "version":
+          "$ref": "#/components/schemas/Version"
+        "input":
+          "$ref": "#/components/schemas/OfferInput"
+        "availableKg":
+          "type": "number"
+          "minimum": 0
+          "multipleOf": 0.001
+    "Interest":
+      "type": "object"
+      "additionalProperties": false
+      "required": ["id","offerId","status","terms","version","saleId"]
+      "properties":
+        "id":
+          "type": "string"
+          "minLength": 1
+        "offerId":
+          "type": "string"
+          "minLength": 1
+        "status":
+          "type": "string"
+          "enum": ["pending","accepted","rejected","withdrawn","cancelled","expired"]
+        "terms":
+          "$ref": "#/components/schemas/SaleTerms"
+        "version":
+          "$ref": "#/components/schemas/Version"
+        "saleId":
+          "type": ["string","null"]
+    "ContactGrant":
+      "type": "object"
+      "additionalProperties": false
+      "required": ["active","phone","expiresAt"]
+      "properties":
+        "active":
+          "type": "boolean"
+        "phone":
+          "type": ["string","null"]
+        "expiresAt":
+          "type": ["string","null"]
+          "format": "date-time"
+    "Sale":
+      "type": "object"
+      "additionalProperties": false
+      "required": ["id","version","source","status","terms","sellerCostIdr"]
+      "properties":
+        "id":
+          "type": "string"
+          "minLength": 1
+        "version":
+          "$ref": "#/components/schemas/Version"
+        "source":
+          "type": "string"
+          "enum": ["catalog","offline"]
+        "status":
+          "type": "string"
+          "enum": ["accepted","cancelled"]
+        "terms":
+          "$ref": "#/components/schemas/SaleTerms"
+        "sellerCostIdr":
+          "$ref": "#/components/schemas/Rupiah"
+    "ActualCashEvent":
+      "oneOf": [{"type":"object","additionalProperties":false,"required":["kind","date","amountIdr"],"properties":{"kind":{"const":"expense"},"date":{"type":"string","format":"date"},"amountIdr":{"$ref":"#/components/schemas/Rupiah"},"budgetItemId":{"type":"string","format":"uuid"},"note":{"type":"string","maxLength":120}}},{"type":"object","additionalProperties":false,"required":["kind","date","amountIdr","saleId"],"properties":{"kind":{"const":"sale_receipt"},"date":{"type":"string","format":"date"},"amountIdr":{"$ref":"#/components/schemas/Rupiah"},"saleId":{"type":"string","minLength":1}}},{"type":"object","additionalProperties":false,"required":["kind","date","amountIdr","installmentId"],"properties":{"kind":{"const":"installment_paid"},"date":{"type":"string","format":"date"},"amountIdr":{"$ref":"#/components/schemas/Rupiah"},"installmentId":{"type":"string","format":"uuid"}}}]
+    ActualCashRecord:
+      type: object
+      additionalProperties: false
+      required: [id, recordedAt, event, supersedesEventId, correctionReason]
+      properties:
+        id: { type: string, format: uuid }
+        recordedAt: { type: string, format: date-time }
+        event: { $ref: '#/components/schemas/ActualCashEvent' }
+        supersedesEventId: { type: [string, 'null'], format: uuid }
+        correctionReason: { type: [string, 'null'], maxLength: 200 }
+    "Actuals":
+      "type": "object"
+      "additionalProperties": false
+      "required": ["version","status","harvestedKg","events","expensesIdr","receivedIdr","paidInstallmentsIdr","outstandingSalesIdr","outstandingInstallmentsIdr"]
+      "properties":
+        "version":
+          "$ref": "#/components/schemas/Version"
+        "status":
+          "type": "string"
+          "enum": ["open","closed"]
+        "harvestedKg":
+          "type": ["number","null"]
+          "minimum": 0
+          "multipleOf": 0.001
+        "events":
+          "type": "array"
+          "items":
+            "$ref": "#/components/schemas/ActualCashRecord"
+        "expensesIdr":
+          "$ref": "#/components/schemas/Rupiah"
+        "receivedIdr":
+          "$ref": "#/components/schemas/Rupiah"
+        "paidInstallmentsIdr":
+          "$ref": "#/components/schemas/Rupiah"
+        "outstandingSalesIdr":
+          "$ref": "#/components/schemas/Rupiah"
+        "outstandingInstallmentsIdr":
+          "$ref": "#/components/schemas/Rupiah"
+    "CashPosition":
+      "type": "object"
+      "additionalProperties": false
+      "required": ["date","closingCashIdr","installmentDueIdr","shortfallIdr"]
+      "properties":
+        "date":
+          "type": "string"
+          "format": "date"
+        "closingCashIdr":
+          "$ref": "#/components/schemas/SignedRupiah"
+        "installmentDueIdr":
+          "$ref": "#/components/schemas/Rupiah"
+        "shortfallIdr":
+          "$ref": "#/components/schemas/Rupiah"
+    Installment:
+      type: object
+      additionalProperties: false
+      required: [id, date, amountIdr]
+      properties:
+        id: { type: string, format: uuid, description: ID stabil yang dikirim ulang saat menyunting angsuran yang sama }
+        date: { type: string, format: date }
+        amountIdr: { $ref: '#/components/schemas/Rupiah' }

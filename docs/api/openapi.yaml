@@ -61,6 +61,7 @@ paths:
       operationId: getSeasonalRisk
       summary: Baca indikasi cuaca untuk komoditas dan periode tanam
       parameters:
+        - { name: areaId, in: query, required: false, description: ID kawasan referensi publik dari profil aktif. MVP hanya menerima area pilot yang diizinkan server., schema: { type: string, minLength: 1 } }
         - { name: cropId, in: query, required: true, schema: { type: string, minLength: 1 } }
         - { name: plantingDate, in: query, required: true, schema: { type: string, format: date } }
         - { name: waterSource, in: query, required: false, schema: { $ref: '#/components/schemas/WaterSource' } }
@@ -965,24 +966,93 @@ components:
       properties:
         role: { enum: [farmer, buyer] }
         mode: { enum: [pilot, demo] }
+    SourceReference:
+      type: object
+      additionalProperties: false
+      required: [id, label, url, note]
+      properties:
+        id: { type: string, minLength: 1 }
+        label: { type: string, minLength: 1 }
+        url: { type: string, format: uri }
+        note: { type: string, minLength: 1 }
+    BudgetTemplateItem:
+      type: object
+      additionalProperties: false
+      required: [id, stage, label, unit, defaultQuantity, defaultUnitCostIdr, defaultDateOffsetDays, valueProvenance, sourceIds]
+      properties:
+        id: { type: string, minLength: 1 }
+        stage: { enum: [preparation, planting, maintenance, harvest, postharvest] }
+        label: { type: string, minLength: 1, maxLength: 100 }
+        unit: { enum: [kg, litre, unit, day, service] }
+        defaultQuantity: { type: [number, 'null'], exclusiveMinimum: 0, multipleOf: 0.001 }
+        defaultUnitCostIdr: { oneOf: [{ $ref: '#/components/schemas/Rupiah' }, { type: 'null' }] }
+        defaultDateOffsetDays: { type: [integer, 'null'], minimum: 0 }
+        valueProvenance: { enum: [unknown, synthetic] }
+        sourceIds: { type: array, uniqueItems: true, items: { type: string } }
+    BudgetTemplate:
+      type: object
+      additionalProperties: false
+      required: [id, version, status, items]
+      properties:
+        id: { type: string, minLength: 1 }
+        version: { type: string, minLength: 1 }
+        status: { enum: [local_values_unverified, synthetic_demo] }
+        items: { type: array, items: { $ref: '#/components/schemas/BudgetTemplateItem' } }
+    CropProfile:
+      type: object
+      additionalProperties: false
+      required: [id, label, template]
+      properties:
+        id: { type: string, minLength: 1 }
+        label: { type: string, minLength: 1 }
+        template: { $ref: '#/components/schemas/BudgetTemplate' }
     Pilot:
       type: object
-      required: [villageId, label, profileVersion, provenance, crops]
+      additionalProperties: false
+      required: [areaId, label, administrativeLabel, profileVersion, provenance, sourceIds, sources, crops]
       properties:
-        villageId: { type: string }
-        label: { type: string }
-        profileVersion: { type: string }
-        provenance: { enum: [synthetic, verified_pilot] }
-        crops:
-          type: array
-          items:
-            type: object
-            required: [id, label, templateVersion, defaults]
-            properties:
-              id: { type: string }
-              label: { type: string }
-              templateVersion: { type: string }
-              defaults: { $ref: '#/components/schemas/DraftInput' }
+        areaId: { type: string, minLength: 1 }
+        label: { type: string, minLength: 1 }
+        administrativeLabel: { type: string, minLength: 1 }
+        profileVersion: { type: string, minLength: 1 }
+        provenance: { enum: [synthetic, verified_pilot, mixed, unknown] }
+        sourceIds: { type: array, uniqueItems: true, items: { type: string } }
+        sources: { type: array, items: { $ref: '#/components/schemas/SourceReference' } }
+        crops: { type: array, items: { $ref: '#/components/schemas/CropProfile' } }
+    MonthlyPrecipitation:
+      type: object
+      additionalProperties: false
+      required: [month, precipitationMm]
+      properties:
+        month: { $ref: '#/components/schemas/Month' }
+        precipitationMm: { type: [number, 'null'], minimum: 0 }
+    SeasonalSnapshot:
+      type: object
+      additionalProperties: false
+      required: [id, areaId, referenceLocationLabel, model, source, sourceUrl, attribution, issuedAt, fetchedAt, expiresAt, profileVersion, thresholdVersion, normalizationVersion, provenance, coverage, monthly]
+      properties:
+        id: { type: string, minLength: 1 }
+        areaId: { type: string, minLength: 1 }
+        referenceLocationLabel: { type: string, minLength: 1, description: Public regional reference point label; never a farmer field location. }
+        model: { type: string, minLength: 1 }
+        source: { type: string, minLength: 1 }
+        sourceUrl: { type: string, format: uri }
+        attribution: { type: string, minLength: 1 }
+        issuedAt: { type: [string, 'null'], format: date-time }
+        fetchedAt: { type: string, format: date-time }
+        expiresAt: { type: string, format: date-time }
+        profileVersion: { type: string, minLength: 1 }
+        thresholdVersion: { type: string, minLength: 1 }
+        normalizationVersion: { type: string, minLength: 1 }
+        provenance: { enum: [synthetic, provider] }
+        coverage:
+          type: object
+          additionalProperties: false
+          required: [spatialResolutionKm, interpretation]
+          properties:
+            spatialResolutionKm: { type: number, exclusiveMinimum: 0 }
+            interpretation: { const: regional_area_guidance }
+        monthly: { type: array, items: { $ref: '#/components/schemas/MonthlyPrecipitation' } }
     Risk:
       type: object
       required: [status, category, reasons, suggestedCropIds, snapshot]
@@ -996,20 +1066,9 @@ components:
             required: [month, code]
             properties:
               month: { $ref: '#/components/schemas/Month' }
-              code: { enum: [below_rainfall_range, above_rainfall_range, missing_data, within_range] }
+              code: { enum: [below_rainfall_range, above_rainfall_range, missing_data, within_range, thresholds_unvalidated, forecast_horizon_missing, provider_unavailable] }
         suggestedCropIds: { type: array, items: { type: string }, uniqueItems: true }
-        snapshot:
-          oneOf:
-            - type: 'null'
-            - type: object
-              required: [id, model, issuedAt, fetchedAt, expiresAt, provenance]
-              properties:
-                id: { type: string }
-                model: { type: string }
-                issuedAt: { type: string, format: date-time }
-                fetchedAt: { type: string, format: date-time }
-                expiresAt: { type: string, format: date-time }
-                provenance: { enum: [synthetic, provider] }
+        snapshot: { oneOf: [{ type: 'null' }, { $ref: '#/components/schemas/SeasonalSnapshot' }] }
     CashEvent:
       type: object
       additionalProperties: false
@@ -1029,6 +1088,8 @@ components:
       additionalProperties: false
       description: Semua field dapat diisi bertahap. Simulasi memerlukan input lengkap serta tepat tiga skenario.
       properties:
+        areaId: { type: string, minLength: 1, description: Stable public reference-area ID copied from the pilot profile. }
+        profileVersion: { type: string, minLength: 1, description: Profile version pinned to this plan. }
         cropId: { type: string, minLength: 1 }
         templateVersion: { type: string, minLength: 1 }
         areaHa: { type: number, exclusiveMinimum: 0, multipleOf: 0.0001 }
@@ -1071,8 +1132,11 @@ components:
       allOf:
         - { $ref: '#/components/schemas/PlanSummary' }
         - type: object
-          required: [input]
+          required: [areaId, profileVersion, templateVersion, input]
           properties:
+            areaId: { type: string, minLength: 1 }
+            profileVersion: { type: string, minLength: 1 }
+            templateVersion: { type: string, minLength: 1 }
             input: { $ref: '#/components/schemas/DraftInput' }
     ScenarioResult:
       type: object
@@ -1138,6 +1202,7 @@ components:
       "required": ["id","stage","label","quantity","unit","unitCostIdr","date"]
       properties:
         id: { type: string, format: uuid, description: ID stabil yang tetap sama setelah pengeluaran aktual dicatat }
+        templateItemId: { type: string, minLength: 1, description: ID item template sumber bila item disalin dari template }
         closed: { type: boolean, default: false, description: Menutup sisa proyeksi item tanpa menghapus pengeluaran aktual }
         "stage":
           "type": "string"

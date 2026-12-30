@@ -17,7 +17,7 @@ Buka [Swagger UI lokal](http://127.0.0.1:8765/swagger.html). Halaman [swagger.ht
 | Alur | Request inti | Respons dan pemulihan |
 | --- | --- | --- |
 | Sesi dan demo | `GET /session`, `POST /demo/session` dengan persona petani atau pembeli | Role dan mode dari session cookie server. Mulai demo ulang dapat berpindah persona dalam dataset demo yang sama. Sesi pilot harus keluar sebelum mulai demo. |
-| Profil dan cuaca | `GET /pilot`, `GET /seasonal-risk` dengan komoditas dan tanggal tanam | Profil dan template dengan sumber. Risiko dapat fresh, stale atau unavailable. UI tetap mengizinkan form dan simulasi manual. |
+| Profil dan cuaca | `GET /pilot`, `GET /seasonal-risk` dengan ID area publik, komoditas dan tanggal tanam | Profil memuat versi dan template terpisah beserta sumber per item. Input rencana mem-pin ID area, versi profil dan template. Snapshot cuaca memuat area referensi publik, nilai bulanan dan unit, cakupan/resolusi, sumber/atribusi, waktu fetch/expiry serta versi normalisasi/ambang. Kategori tetap unknown sebelum ambang lokal tervalidasi; form dan simulasi manual tetap dapat dipakai. |
 | Anggaran | `POST /plans`, `GET /plans/{planId}`, `PUT /plans/{planId}/draft` | Pembuatan mengembalikan draf. Pembaruan mengirim versi sebelumnya dan seluruh input baru. Muat kembali setelah konflik versi. |
 | Simulasi | `POST /plans/{planId}/simulations`, `GET /plans/{planId}/simulations/{simulationId}` | Simpan hasil dari draf dan snapshot saat itu. Kembalikan tiga skenario, posisi kas, kekurangan volume, risiko dan langkah cadangan. |
 | Katalog | `GET /catalog`, `PUT /plans/{planId}/offer`, `PUT /plans/{planId}/offer/status` | Katalog terbit bagi tamu; draf privat. Publikasi gagal bila musim sudah ditutup atau penawaran tidak valid. |
@@ -27,6 +27,8 @@ Buka [Swagger UI lokal](http://127.0.0.1:8765/swagger.html). Halaman [swagger.ht
 | AI | `POST /plans/{planId}/simulations/{simulationId}/explanation` | Teks asal AI atau template. Frontend tetap memegang hasil deterministik jika layanan gagal atau dibatasi. |
 
 ## Contoh sintetis
+
+Template bawang merah Nawungan menyimpan item budidaya dan satuan, sementara biaya dan kuantitas lokal belum terverifikasi. Fixture berisi angka hanya untuk pengujian dan diberi label `CONTOH SINTETIS`; jangan pakai angka itu sebagai praktek atau harga petani.
 
 Isi satu baris anggaran pada draf. Perhitungan baris ini adalah 20 unit × Rp8.000. Tambahkan baris lain sesuai tahap serta data yang diperlukan ketika simulasi.
 

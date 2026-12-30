@@ -1,7 +1,6 @@
 import { PILOT_PROFILE_VERSION } from "../pilot/profile.ts";
 import { publicWeatherReferencePoints } from "./reference-points.server.ts";
-import type { MonthlyPrecipitation, SeasonalRisk, SeasonalSnapshot } from "./types.ts";
-import { assessSeasonalRisk } from "./assess.ts";
+import type { MonthlyPrecipitation, SeasonalSnapshot } from "./types.ts";
 
 const ENDPOINT = "https://seasonal-api.open-meteo.com/v1/seasonal";
 const MODEL = "ecmwf_seas5";
@@ -104,23 +103,5 @@ export async function fetchOpenMeteoSeasonalSnapshot(
     },
     monthly,
   };
-}
-
-export async function getSeasonalRisk(input: {
-  areaId: string;
-  cropId: string;
-  plantingDate: string;
-  previousSnapshot?: SeasonalSnapshot | null;
-  now?: Date;
-  fetcher?: Fetcher;
-}): Promise<SeasonalRisk> {
-  const now = input.now ?? new Date();
-  try {
-    const snapshot = await fetchOpenMeteoSeasonalSnapshot(input.areaId, now, input.fetcher);
-    return assessSeasonalRisk(input.areaId, input.cropId, input.plantingDate, snapshot, now);
-  } catch {
-    const previousSnapshot = input.previousSnapshot?.areaId === input.areaId ? input.previousSnapshot : null;
-    return assessSeasonalRisk(input.areaId, input.cropId, input.plantingDate, previousSnapshot, now, true);
-  }
 }
 

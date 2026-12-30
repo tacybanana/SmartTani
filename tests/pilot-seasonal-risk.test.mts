@@ -2,9 +2,12 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { getBudgetTemplate, getPilotProfile, getTemplateReference, PILOT_AREA_ID, SHALLOT_CROP_ID } from "../src/features/pilot/profile.ts";
 import { syntheticShallotBudgetFixture } from "../src/features/pilot/fixtures.ts";
+import { GET as getPilotRoute } from "../src/app/api/v1/pilot/route.ts";
+import { GET as getSeasonalRiskRoute } from "../src/app/api/v1/seasonal-risk/route.ts";
 import { assessSeasonalRisk } from "../src/features/seasonal-risk/assess.ts";
 import { fetchOpenMeteoSeasonalSnapshot } from "../src/features/seasonal-risk/open-meteo.server.ts";
 import { seasonalRiskFixtures } from "../src/features/seasonal-risk/fixtures.ts";
+import { createSeasonalRiskService, MAX_STALE_AGE_MS } from "../src/features/seasonal-risk/service.server.ts";
 
 test("pilot template keeps unverified local values blank and has source references", () => {
   const profile = getPilotProfile();
@@ -32,6 +35,26 @@ test("demo budget fixture is explicitly synthetic and separate from the pilot te
   assert.match(syntheticShallotBudgetFixture.warning, /bukan biaya atau dosis petani Nawungan/i);
   assert.ok(syntheticShallotBudgetFixture.lines.every((item) => item.label.startsWith("CONTOH SINTETIS:")));
   assert.ok(template?.items.every((item) => item.defaultQuantity === null));
+});
+
+test("pilot route serves the public profile without storing the response", async () => {
+  const response = getPilotRoute();
+  const profile = await response.json();
+
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("cache-control"), "no-store");
+  assert.equal(profile.areaId, PILOT_AREA_ID);
+});
+
+test("seasonal-risk route rejects missing input and unknown public areas", async () => {
+  const missing = await getSeasonalRiskRoute(new Request("http://localhost/api/v1/seasonal-risk"));
+  const unknownArea = await getSeasonalRiskRoute(new Request(
+    `http://localhost/api/v1/seasonal-risk?areaId=unknown&cropId=${SHALLOT_CROP_ID}&plantingDate=2027-01-08`,
+  ));
+
+  assert.equal(missing.status, 400);
+  assert.equal(missing.headers.get("cache-control"), "no-store");
+  assert.equal(unknownArea.status, 404);
 });
 
 test("fresh weather data remains unknown until local rainfall thresholds are validated", () => {
@@ -115,6 +138,80 @@ test("provider adapter rejects a response with an unsupported unit", async () =>
       monthly: { time: ["2027-01"], precipitation_sum: [10] },
     }), { status: 200 }),
   ), /unit is missing or unsupported/);
+});
+
+test("weather service reuses a fresh provider snapshot from its cache", async () => {
+  let loads = 0;
+  const snapshot = {
+    ...seasonalRiskFixtures.fresh!,
+    provenance: "provider" as const,
+    source: "Open-Meteo Seasonal Forecast API",
+  };
+  const service = createSeasonalRiskService(async () => {
+    loads += 1;
+    return snapshot;
+  });
+  const now = new Date("2026-12-30T00:00:00.000Z");
+
+  const first = await service({ areaId: PILOT_AREA_ID, cropId: SHALLOT_CROP_ID, plantingDate: "2027-01-08", now });
+  const second = await service({ areaId: PILOT_AREA_ID, cropId: SHALLOT_CROP_ID, plantingDate: "2027-02-08", now });
+
+  assert.equal(loads, 1);
+  assert.equal(first.status, "fresh");
+  assert.equal(second.status, "fresh");
+});
+
+test("weather service uses a recent cached snapshot when refresh fails", async () => {
+  let loads = 0;
+  const snapshot = {
+    ...seasonalRiskFixtures.fresh!,
+    provenance: "provider" as const,
+    source: "Open-Meteo Seasonal Forecast API",
+    fetchedAt: "2026-12-30T00:00:00.000Z",
+    expiresAt: "2027-01-01T00:00:00.000Z",
+  };
+  const service = createSeasonalRiskService(async () => {
+    loads += 1;
+    if (loads > 1) throw new Error("provider unavailable");
+    return snapshot;
+  });
+
+  const first = await service({ areaId: PILOT_AREA_ID, cropId: SHALLOT_CROP_ID, plantingDate: "2027-01-08", now: new Date("2026-12-30T00:00:00.000Z") });
+  const fallback = await service({ areaId: PILOT_AREA_ID, cropId: SHALLOT_CROP_ID, plantingDate: "2027-01-08", now: new Date("2027-01-02T00:00:00.000Z") });
+
+  assert.equal(first.status, "fresh");
+  assert.equal(fallback.status, "stale");
+  assert.equal(fallback.category, "unknown");
+  assert.equal(fallback.snapshot?.id, snapshot.id);
+  assert.ok(fallback.reasons.some((reason) => reason.code === "provider_unavailable"));
+});
+
+test("weather service stops serving cached data after the stale age limit", async () => {
+  let loads = 0;
+  const snapshot = {
+    ...seasonalRiskFixtures.fresh!,
+    provenance: "provider" as const,
+    source: "Open-Meteo Seasonal Forecast API",
+    fetchedAt: "2026-12-30T00:00:00.000Z",
+    expiresAt: "2027-01-01T00:00:00.000Z",
+  };
+  const service = createSeasonalRiskService(async () => {
+    loads += 1;
+    if (loads > 1) throw new Error("provider unavailable");
+    return snapshot;
+  });
+
+  await service({ areaId: PILOT_AREA_ID, cropId: SHALLOT_CROP_ID, plantingDate: "2027-01-08", now: new Date("2026-12-30T00:00:00.000Z") });
+  const tooOld = await service({
+    areaId: PILOT_AREA_ID,
+    cropId: SHALLOT_CROP_ID,
+    plantingDate: "2027-01-08",
+    now: new Date(Date.parse(snapshot.fetchedAt) + MAX_STALE_AGE_MS + 1),
+  });
+
+  assert.equal(tooOld.status, "unavailable");
+  assert.equal(tooOld.category, "unknown");
+  assert.equal(tooOld.snapshot, null);
 });
 
 test("invalid planting dates are rejected", () => {

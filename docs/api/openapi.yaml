@@ -2,7 +2,7 @@ openapi: 3.1.1
 info:
   title: SmartTani MVP
   version: 0.1.0-draft
-  description: Kontrak usulan. Endpoint belum diimplementasikan. Lihat docs/api/API-CONTRACT.md dan docs/specs/SYSTEM.md.
+  description: Kontrak MVP; GET /pilot dan GET /seasonal-risk sudah tersedia sebagai route publik khusus referensi area pilot. Route bisnis lain masih berupa kontrak. Lihat docs/api/API-CONTRACT.md dan docs/specs/SYSTEM.md.
 servers:
   - url: /api/v1
 security:
@@ -47,19 +47,21 @@ paths:
   /pilot:
     get:
       operationId: getPilotProfile
-      summary: Baca profil dan template yang sesuai dataset
+      summary: Baca profil dan template pilot publik
+      description: Mengembalikan referensi publik area dan template. Tidak memuat data pengguna atau koordinat sawah.
+      security: []
       responses:
         '200':
           description: Profil aktif
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Pilot' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-        '404': { $ref: '#/components/responses/NotFound' }
   /seasonal-risk:
     get:
       operationId: getSeasonalRisk
       summary: Baca indikasi cuaca untuk komoditas dan periode tanam
+      description: Menggunakan titik referensi publik area pilot. Respons aman untuk akses publik; kategori tetap unknown sampai ambang lokal tervalidasi.
+      security: []
       parameters:
         - { name: areaId, in: query, required: false, description: ID kawasan referensi publik dari profil aktif. MVP hanya menerima area pilot yang diizinkan server., schema: { type: string, minLength: 1 } }
         - { name: cropId, in: query, required: true, schema: { type: string, minLength: 1 } }
@@ -72,7 +74,6 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/Risk' }
         '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
         '404': { $ref: '#/components/responses/NotFound' }
   /plans:
     get:

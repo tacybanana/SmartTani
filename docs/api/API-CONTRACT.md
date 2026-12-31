@@ -1,6 +1,6 @@
 # Panduan kontrak API SmartTani
 
-Sumber machine-readable ada di [OpenAPI](openapi.yaml). Base path `/api/v1` untuk route yang direncanakan. Cakupan dan aturan bisnis ada di [Sistem](../specs/SYSTEM.md). Tidak ada endpoint runtime pada PR dokumen ini.
+Sumber machine-readable ada di [OpenAPI](openapi.yaml). Base path `/api/v1`. Cakupan dan aturan bisnis ada di [Sistem](../specs/SYSTEM.md). Route penjelasan sudah terdaftar, dengan akses ditutup sambil menunggu sesi, penyimpanan simulasi, dan pembatasan request.
 
 ## Buka Swagger UI
 
@@ -25,6 +25,23 @@ Buka [Swagger UI lokal](http://127.0.0.1:8765/swagger.html). Halaman [swagger.ht
 | Penjualan offline | `POST /plans/{planId}/sales`, `GET /plans/{planId}/sales` | Buat kesepakatan privat; daftar menyertakan hasil dari katalog. Tambahkan ID yang dipilih ke `draft.selectedSaleIds` dan jalankan simulasi ulang. |
 | Realisasi | `PUT /plans/{planId}/actuals/harvest`, `POST /plans/{planId}/actuals`, `POST /plans/{planId}/close` | Catat hasil dan penerimaan/pembayaran aktual. Tutup musim setelah hasil dicatat. Kewajiban dan tagihan tersisa masih bisa diselesaikan. |
 | AI | `POST /plans/{planId}/simulations/{simulationId}/explanation` | Teks asal AI atau template. Frontend tetap memegang hasil deterministik jika layanan gagal atau dibatasi. |
+
+## Trial Gemini untuk penjelasan simulasi
+
+Gunakan akun Google AI Studio dengan proyek Free Tier dan Cloud Billing nonaktif. Model awal `gemini-3.5-flash-lite` memakai endpoint Gemini Developer API, tanpa grounding, tool eksternal, atau retry otomatis. Cek kuota proyek sebelum trial. Google mencantumkan bahwa data pada Free Tier dapat digunakan untuk meningkatkan produknya. Untuk integrasi awal, panggilan model dibatasi pada dataset demo sintetis. Alur pilot menggunakan template standar. Untuk snapshot dengan waktu terbit kosong, ringkasan mencantumkan waktu ambil dan menyebut waktu terbit belum diketahui. Alasan cakupan, ambang yang belum tervalidasi, dan penyedia gagal tetap ditampilkan. Kategori unknown tidak membuka saran menggeser jadwal tanam. [Harga Gemini](https://ai.google.dev/gemini-api/docs/pricing#gemini-3.5-flash-lite) · [Kuota Gemini](https://ai.google.dev/gemini-api/docs/rate-limits)
+
+Simpan key proyek Free Tier sebagai `GEMINI_API_KEY` di `.env.local` worktree atau env server. File itu diabaikan Git. Dari worktree, jalankan trial live dengan fixture sintetis:
+
+```powershell
+$env:SMARTTANI_GEMINI_LIVE = "1"
+try {
+  node --env-file-if-exists=.env.local --experimental-strip-types --test --test-name-pattern "Gemini live fixture trial" src/features/plan-explanation/explain-simulation.test.mjs
+} finally {
+  Remove-Item Env:SMARTTANI_GEMINI_LIVE
+}
+```
+
+Trial mengukur latensi dan mengecek pilihan fakta serta tindakan pada ringkasan dan draf. Jalur HTTP memakai sesi server, validasi origin, scope dataset/revisi, dan rate limiter. Saat Gemini melewati batas tunggu 15 detik, kuota habis, atau keluaran model tidak valid, server mengembalikan template. Kuota route sendiri mengembalikan 429 dengan `Retry-After`.
 
 ## Contoh sintetis
 

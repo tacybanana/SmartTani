@@ -2,7 +2,7 @@ openapi: 3.1.1
 info:
   title: SmartTani MVP
   version: 0.1.0-draft
-  description: Kontrak usulan. Endpoint belum diimplementasikan. Lihat docs/api/API-CONTRACT.md dan docs/specs/SYSTEM.md.
+  description: Kontrak MVP. Route penjelasan tersedia sebagai kerangka dan menolak akses sampai integrasi sesi siap. Lihat docs/api/API-CONTRACT.md dan docs/specs/SYSTEM.md.
 servers:
   - url: /api/v1
 security:
@@ -996,7 +996,7 @@ components:
             required: [month, code]
             properties:
               month: { $ref: '#/components/schemas/Month' }
-              code: { enum: [below_rainfall_range, above_rainfall_range, missing_data, within_range] }
+              code: { enum: [below_rainfall_range, above_rainfall_range, missing_data, within_range, thresholds_unvalidated, forecast_horizon_missing, provider_unavailable] }
         suggestedCropIds: { type: array, items: { type: string }, uniqueItems: true }
         snapshot:
           oneOf:
@@ -1006,7 +1006,7 @@ components:
               properties:
                 id: { type: string }
                 model: { type: string }
-                issuedAt: { type: string, format: date-time }
+                issuedAt: { type: [string, 'null'], format: date-time, description: Waktu terbit model jika diketahui }
                 fetchedAt: { type: string, format: date-time }
                 expiresAt: { type: string, format: date-time }
                 provenance: { enum: [synthetic, provider] }

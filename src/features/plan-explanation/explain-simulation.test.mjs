@@ -227,6 +227,49 @@ test("prepares a private reviewable draft only for a projected installment short
   assert.match(fallback.body.text, /Belum ada proyeksi kekurangan pada tanggal angsuran/);
 });
 
+test("does not offer a loan draft for a self-funded season with negative cash", async () => {
+  const simulation = snapshot();
+  const partial = simulation.scenarios.partial;
+  partial.cashPositions = [
+    { date: "2027-04-10", closingCashIdr: -250000, installmentDueIdr: 0, shortfallIdr: 0 },
+  ];
+
+  const summary = await explainSimulation(request, { readSimulation: async () => simulation });
+  assert.equal(summary.status, 200);
+  assert.match(summary.body.text, /Panen sebagian: saldo kas pertama kali negatif pada 2027-04-10/);
+  assert.doesNotMatch(summary.body.text, /angsuran jatuh tempo|hubungi pemberi pinjaman/i);
+
+  let modelCalls = 0;
+  const draft = await explainSimulation({ ...request, purpose: "restructuring_draft" }, {
+    readSimulation: async () => simulation,
+    selectWithModel: async () => { modelCalls += 1; },
+  });
+  assert.equal(modelCalls, 0);
+  assert.equal(draft.body.source, "template");
+  assert.match(draft.body.text, /Belum ada proyeksi kekurangan pada tanggal angsuran/);
+});
+
+test("uses the engine's grouped daily positions and keeps a later receipt separate from a missed payment", async () => {
+  const simulation = snapshot();
+  simulation.scenarios.success = {
+    firstDeficitDate: null,
+    cashPositions: [
+      { date: "2027-04-10", closingCashIdr: 0, installmentDueIdr: 500000, shortfallIdr: 0 },
+    ],
+  };
+  simulation.scenarios.failure = {
+    firstDeficitDate: "2027-04-10",
+    cashPositions: [
+      { date: "2027-04-10", closingCashIdr: -500000, installmentDueIdr: 500000, shortfallIdr: 500000 },
+    ],
+  };
+  const result = await explainSimulation(request, { readSimulation: async () => simulation });
+  assert.equal(result.status, 200);
+  assert.match(result.body.text, /Panen berhasil: tidak ada saldo negatif/);
+  assert.match(result.body.text, /Panen sebagian: kas diproyeksikan kurang.*250\.000.*2027-04-10/);
+  assert.match(result.body.text, /Panen gagal: kas diproyeksikan kurang.*500\.000.*2027-04-10/);
+});
+
 test("Gemini sends only the structured selection input and uses the free-tier model", async () => {
   const fakeFetch = async (url, options) => {
     assert.equal(new URL(url).origin, "https://generativelanguage.googleapis.com");

@@ -1,6 +1,11 @@
 import { PILOT_PROFILE_VERSION } from "../pilot/profile.ts";
 import { assessSeasonalRisk } from "./assess.ts";
-import { fetchOpenMeteoSeasonalSnapshot } from "./open-meteo.server.ts";
+import { seasonalRiskFixtures } from "./fixtures.ts";
+import {
+  fetchOpenMeteoSeasonalSnapshot,
+  OPEN_METEO_MODEL,
+  OPEN_METEO_NORMALIZATION_VERSION,
+} from "./open-meteo.server.ts";
 import type { SeasonalRisk, SeasonalSnapshot } from "./types.ts";
 
 export const MAX_STALE_AGE_MS = 35 * 24 * 60 * 60 * 1_000;
@@ -15,8 +20,13 @@ interface GetSeasonalRiskInput {
   areaId: string;
   cropId: string;
   plantingDate: string;
+  datasetMode?: "pilot" | "demo";
   now?: Date;
   fetcher?: typeof fetch;
+}
+
+function snapshotCacheKey(areaId: string): string {
+  return `${areaId}:${OPEN_METEO_MODEL}:${OPEN_METEO_NORMALIZATION_VERSION}`;
 }
 
 export function createSeasonalRiskService(loader: SnapshotLoader = fetchOpenMeteoSeasonalSnapshot) {
@@ -24,15 +34,16 @@ export function createSeasonalRiskService(loader: SnapshotLoader = fetchOpenMete
   const refreshes = new Map<string, Promise<SeasonalSnapshot>>();
 
   async function refresh(areaId: string, now: Date, fetcher?: typeof fetch): Promise<SeasonalSnapshot> {
-    const inFlight = refreshes.get(areaId);
+    const cacheKey = snapshotCacheKey(areaId);
+    const inFlight = refreshes.get(cacheKey);
     if (inFlight) return inFlight;
 
     const request = loader(areaId, now, fetcher);
-    refreshes.set(areaId, request);
+    refreshes.set(cacheKey, request);
     try {
       return await request;
     } finally {
-      if (refreshes.get(areaId) === request) refreshes.delete(areaId);
+      if (refreshes.get(cacheKey) === request) refreshes.delete(cacheKey);
     }
   }
 
@@ -41,7 +52,8 @@ export function createSeasonalRiskService(loader: SnapshotLoader = fetchOpenMete
     // Validate crop/date before provider work so bad client input is not masked as provider failure.
     assessSeasonalRisk(input.areaId, input.cropId, input.plantingDate, null, now);
 
-    const cached = snapshots.get(input.areaId) ?? null;
+    const cacheKey = snapshotCacheKey(input.areaId);
+    const cached = snapshots.get(cacheKey) ?? null;
     if (cached && Date.parse(cached.expiresAt) > now.getTime()) {
       return assessSeasonalRisk(input.areaId, input.cropId, input.plantingDate, cached, now);
     }
@@ -52,7 +64,7 @@ export function createSeasonalRiskService(loader: SnapshotLoader = fetchOpenMete
       if (snapshot.provenance !== "provider" || snapshot.profileVersion !== PILOT_PROFILE_VERSION || !risk.snapshot) {
         throw new Error("Provider snapshot failed validation.");
       }
-      snapshots.set(input.areaId, structuredClone(snapshot));
+      snapshots.set(cacheKey, structuredClone(snapshot));
       return risk;
     } catch {
       const ageMs = cached ? now.getTime() - Date.parse(cached.fetchedAt) : Number.POSITIVE_INFINITY;
@@ -65,7 +77,14 @@ export function createSeasonalRiskService(loader: SnapshotLoader = fetchOpenMete
         ? cached
         : null;
 
-      return assessSeasonalRisk(input.areaId, input.cropId, input.plantingDate, stale, now, true);
+      if (stale) {
+        return assessSeasonalRisk(input.areaId, input.cropId, input.plantingDate, stale, now, true);
+      }
+
+      const demoFallback = input.datasetMode === "demo" && seasonalRiskFixtures.fresh?.areaId === input.areaId
+        ? seasonalRiskFixtures.fresh
+        : null;
+      return assessSeasonalRisk(input.areaId, input.cropId, input.plantingDate, demoFallback, now, true);
     }
   };
 }

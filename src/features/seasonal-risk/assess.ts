@@ -51,12 +51,16 @@ export function assessSeasonalRisk(
   }
 
   const status = new Date(matchingSnapshot.expiresAt).getTime() <= now.getTime() ? "stale" : "fresh";
+  const firstForecastMonth = matchingSnapshot.monthly[0]!.month;
   const relevantMonths = matchingSnapshot.monthly.filter((item) => item.month >= plantingMonth);
   const reasons: SeasonalRisk["reasons"] = [];
 
   if (relevantMonths.length === 0) {
     reasons.push({ month: plantingMonth, code: "forecast_horizon_missing" });
   } else {
+    if (plantingMonth < firstForecastMonth) {
+      reasons.push({ month: plantingMonth, code: "forecast_horizon_missing" });
+    }
     for (const item of relevantMonths) {
       reasons.push({
         month: item.month,

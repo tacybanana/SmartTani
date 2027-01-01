@@ -15,7 +15,7 @@ Biaya, kuantitas, dan jadwal bayar lokal tetap kosong dengan provenance `unknown
 
 ## Cuaca musiman
 
-**Kandidat:** [Open-Meteo Seasonal Forecast API](https://open-meteo.com/en/docs/seasonal-forecast-api), model ECMWF SEAS5, variabel `precipitation_sum` per bulan. Dokumentasi provider menyebut resolusi global 36 km, horizon bulanan sampai tujuh bulan, dan pembaruan SEAS5 pada tanggal 5 tiap bulan. Data merupakan panduan kawasan dan tidak dikoreksi bias.
+**Kandidat:** [Open-Meteo Seasonal Forecast API](https://open-meteo.com/en/docs/seasonal-forecast-api), model ECMWF SEAS5, variabel `precipitation_mean` per bulan (rata-rata ensemble curah hujan bulanan dalam `mm`; API bulanan Open-Meteo menolak `precipitation_sum` dengan HTTP 400). Dokumentasi provider menyebut resolusi global 36 km, horizon bulanan sampai tujuh bulan, dan pembaruan SEAS5 pada tanggal 5 tiap bulan. Data merupakan panduan kawasan dan tidak dikoreksi bias.
 
 **Penggunaan:** API gratis Open-Meteo dibatasi untuk penggunaan non-komersial dan kuota harian; data perlu atribusi sesuai lisensi [CC BY 4.0](https://open-meteo.com/en/license). Sebelum pemakaian publik di luar demo non-komersial, tim harus meninjau ulang [ketentuan dan paket layanan](https://open-meteo.com/en/pricing). Kode menyimpan atribusi, metadata fetch, batas kedaluwarsa ke pembaruan model berikutnya, dan nilai bulanan. Waktu penerbitan model tidak disediakan oleh respons yang dipakai, jadi `issuedAt` tetap `null`.
 

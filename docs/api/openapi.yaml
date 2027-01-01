@@ -1026,16 +1026,17 @@ components:
       required: [month, precipitationMm]
       properties:
         month: { $ref: '#/components/schemas/Month' }
-        precipitationMm: { type: [number, 'null'], minimum: 0 }
+        precipitationMm: { type: [number, 'null'], minimum: 0, description: Monthly rainfall in mm according to SeasonalSnapshot.variable (precipitation_mean is ensemble mean, not single-member sum). }
     SeasonalSnapshot:
       type: object
       additionalProperties: false
-      required: [id, areaId, referenceLocationLabel, model, source, sourceUrl, attribution, issuedAt, fetchedAt, expiresAt, profileVersion, thresholdVersion, normalizationVersion, provenance, coverage, monthly]
+      required: [id, areaId, referenceLocationLabel, model, variable, source, sourceUrl, attribution, issuedAt, fetchedAt, expiresAt, profileVersion, thresholdVersion, normalizationVersion, provenance, coverage, monthly]
       properties:
         id: { type: string, minLength: 1 }
         areaId: { type: string, minLength: 1 }
         referenceLocationLabel: { type: string, minLength: 1, description: Public regional reference point label; never a farmer field location. }
         model: { type: string, minLength: 1 }
+        variable: { enum: [precipitation_mean, precipitation_sum], description: Distinguishes ensemble mean monthly precipitation from raw sum so future thresholds match the exact metric. }
         source: { type: string, minLength: 1 }
         sourceUrl: { type: string, format: uri }
         attribution: { type: string, minLength: 1 }

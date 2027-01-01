@@ -74,3 +74,77 @@ export const syntheticShallotBudgetFixture = {
     },
   ] satisfies SyntheticBudgetLine[],
 };
+
+export interface SyntheticHarvestScenario {
+  id: string;
+  label: string;
+  harvestDate: string;
+  yieldKg: number;
+  fallbackPricePerKgIdr: number;
+}
+
+export const syntheticShallotHarvestFixture = {
+  id: "fixture-shallot-harvest-v1",
+  provenance: "synthetic" as const,
+  warning: "Hasil panen dan harga ini hanya untuk uji/demo engine Zaki. Bukan data panen Nawungan.",
+  areaId: PILOT_AREA_ID,
+  profileVersion: PILOT_PROFILE_VERSION,
+  cropId: SHALLOT_CROP_ID,
+  templateVersion: SHALLOT_TEMPLATE_VERSION,
+  unit: "kg" as const,
+  scenarios: [
+    {
+      id: "harvest-normal",
+      label: "CONTOH SINTETIS: panen penuh",
+      harvestDate: "2027-03-25",
+      yieldKg: 1000,
+      fallbackPricePerKgIdr: 10000,
+    },
+    {
+      id: "harvest-partial",
+      label: "CONTOH SINTETIS: panen sebagian",
+      harvestDate: "2027-03-25",
+      yieldKg: 500,
+      fallbackPricePerKgIdr: 10000,
+    },
+    {
+      id: "harvest-zero",
+      label: "CONTOH SINTETIS: gagal panen (nol)",
+      harvestDate: "2027-03-25",
+      yieldKg: 0,
+      fallbackPricePerKgIdr: 10000,
+    },
+  ] satisfies SyntheticHarvestScenario[],
+};
+
+export interface SyntheticCatalogCommodityReference {
+  id: string;
+  provenance: "synthetic";
+  warning: string;
+  areaId: string;
+  areaLabel: string;
+  profileVersion: string;
+  cropId: string;
+  cropLabel: string;
+  templateVersion: string;
+  unit: "kg";
+  defaultEstimatedVolumeKg: number;
+  defaultMinimumOrderKg: number;
+  defaultIndicativePricePerKgIdr: number;
+}
+
+export const syntheticCatalogCommodityReferenceFixture: SyntheticCatalogCommodityReference = {
+  id: "fixture-catalog-commodity-v1",
+  provenance: "synthetic",
+  warning: "Referensi volume dan harga katalog ini sintetis untuk uji Farell. Bukan harga pasar Nawungan.",
+  areaId: PILOT_AREA_ID,
+  areaLabel: "Nawungan, Selopamioro, Imogiri, Bantul",
+  profileVersion: PILOT_PROFILE_VERSION,
+  cropId: SHALLOT_CROP_ID,
+  cropLabel: "Bawang merah",
+  templateVersion: SHALLOT_TEMPLATE_VERSION,
+  unit: "kg",
+  defaultEstimatedVolumeKg: 1000,
+  defaultMinimumOrderKg: 100,
+  defaultIndicativePricePerKgIdr: 10000,
+};

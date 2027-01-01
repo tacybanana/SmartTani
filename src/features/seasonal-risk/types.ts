@@ -8,6 +8,7 @@ export interface SeasonalSnapshot {
   areaId: string;
   referenceLocationLabel: string;
   model: string;
+  variable: "precipitation_mean" | "precipitation_sum";
   source: string;
   sourceUrl: string;
   attribution: string;

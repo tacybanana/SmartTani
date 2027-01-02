@@ -10,6 +10,7 @@ Baseline 27 Desember 2026. Blueprint **Lean** untuk MVP kampus empat orang. Arah
 - [Spesifikasi engine](engine/ENGINE.md) untuk rumus, risiko, alokasi, rekonsiliasi, dan fixture.
 - [Panduan kontrak API](api/API-CONTRACT.md) untuk urutan request, payload contoh, dan error.
 - [OpenAPI](api/openapi.yaml) untuk route, skema, dan error. [Swagger UI](api/swagger.html) menampilkan kontrak yang sama.
+- [Sumber profil pilot dan cuaca](data/PILOT-DATA-SOURCES.md) untuk fakta Nawungan, batas data template, provider, lisensi, dan atribusi.
 - [Rencana implementasi](plans/MVP.md) untuk urutan dan dependensi tim.
 - [Jobdesk Tim](jobdesk/JOBDESK-TIM.md) untuk tanggung jawab, branch fitur, dan handoff.
 - [Tracker](tasks/TASKS.md) untuk status, penanggung jawab, dan bukti.

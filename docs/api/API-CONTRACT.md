@@ -1,6 +1,6 @@
 # Panduan kontrak API SmartTani
 
-Sumber machine-readable ada di [OpenAPI](openapi.yaml). Base path `/api/v1` untuk route yang direncanakan. Cakupan dan aturan bisnis ada di [Sistem](../specs/SYSTEM.md). Tidak ada endpoint runtime pada PR dokumen ini.
+Sumber machine-readable ada di [OpenAPI](openapi.yaml). Base path `/api/v1`. Route runtime yang tersedia pada slice pilot ini adalah `GET /pilot` dan `GET /seasonal-risk`; route bisnis lainnya masih berupa kontrak. Cakupan dan aturan bisnis ada di [Sistem](../specs/SYSTEM.md).
 
 ## Buka Swagger UI
 
@@ -10,14 +10,25 @@ Dari root repo, jalankan server file lokal.
 python -m http.server 8765 --bind 127.0.0.1 --directory docs/api
 ```
 
-Buka [Swagger UI lokal](http://127.0.0.1:8765/swagger.html). Halaman [swagger.html](swagger.html) membaca OpenAPI di folder ini dan memuat aset Swagger UI versi tetap dari CDN. Tombol Try it out dan validator daring dinonaktifkan karena endpoint masih berupa kontrak. [Dokumentasi konfigurasi Swagger UI](https://swagger.io/docs/open-source-tools/swagger-ui/usage/configuration/).
+Buka [Swagger UI lokal](http://127.0.0.1:8765/swagger.html). Halaman [swagger.html](swagger.html) membaca OpenAPI di folder ini dan memuat aset Swagger UI versi tetap dari CDN. Tombol Try it out dan validator daring dinonaktifkan; gunakan contoh request lokal di bawah untuk route yang sudah tersedia. [Dokumentasi konfigurasi Swagger UI](https://swagger.io/docs/open-source-tools/swagger-ui/usage/configuration/).
+
+## Route profil pilot dan cuaca
+
+Kedua GET ini hanya mengembalikan referensi publik area pilot, tanpa data akun, rencana, atau koordinat sawah. Keduanya memakai `Cache-Control: no-store` pada respons HTTP. Snapshot provider disimpan di cache memori proses sampai `expiresAt`; jika refresh gagal, snapshot provider terakhir dipakai dengan status `stale` selama usianya tidak lebih dari 35 hari. Setelah batas itu, respons berstatus `unavailable`. Cache ini sementara dan per proses aplikasi, belum persisten atau dibagi antar replika.
+
+```bash
+curl http://localhost:3000/api/v1/pilot
+curl "http://localhost:3000/api/v1/seasonal-risk?cropId=bawang-merah-demo&plantingDate=2027-01-08"
+```
+
+Parameter cuaca opsional `areaId` harus cocok dengan area pilot yang diizinkan. `waterSource` divalidasi untuk kontrak tetapi belum mengubah interpretasi risiko. Selama ambang hujan bawang merah Nawungan belum diverifikasi, kategori tetap `unknown` walaupun data provider segar.
 
 ## Urutan integrasi
 
 | Alur | Request inti | Respons dan pemulihan |
 | --- | --- | --- |
 | Sesi dan demo | `GET /session`, `POST /demo/session` dengan persona petani atau pembeli | Role dan mode dari session cookie server. Mulai demo ulang dapat berpindah persona dalam dataset demo yang sama. Sesi pilot harus keluar sebelum mulai demo. |
-| Profil dan cuaca | `GET /pilot`, `GET /seasonal-risk` dengan komoditas dan tanggal tanam | Profil dan template dengan sumber. Risiko dapat fresh, stale atau unavailable. UI tetap mengizinkan form dan simulasi manual. |
+| Profil dan cuaca | `GET /pilot`, `GET /seasonal-risk` dengan ID area publik, komoditas dan tanggal tanam | Profil memuat versi dan template terpisah beserta sumber per item. Input rencana mem-pin ID area, versi profil dan template. Snapshot cuaca memuat area referensi publik, nilai bulanan dan unit, cakupan/resolusi, sumber/atribusi, waktu fetch/expiry serta versi normalisasi/ambang. Kategori tetap unknown sebelum ambang lokal tervalidasi; form dan simulasi manual tetap dapat dipakai. |
 | Anggaran | `POST /plans`, `GET /plans/{planId}`, `PUT /plans/{planId}/draft` | Pembuatan mengembalikan draf. Pembaruan mengirim versi sebelumnya dan seluruh input baru. Muat kembali setelah konflik versi. |
 | Simulasi | `POST /plans/{planId}/simulations`, `GET /plans/{planId}/simulations/{simulationId}` | Simpan hasil dari draf dan snapshot saat itu. Kembalikan tiga skenario, posisi kas, kekurangan volume, risiko dan langkah cadangan. |
 | Katalog | `GET /catalog`, `PUT /plans/{planId}/offer`, `PUT /plans/{planId}/offer/status` | Katalog terbit bagi tamu; draf privat. Publikasi gagal bila musim sudah ditutup atau penawaran tidak valid. |
@@ -27,6 +38,8 @@ Buka [Swagger UI lokal](http://127.0.0.1:8765/swagger.html). Halaman [swagger.ht
 | AI | `POST /plans/{planId}/simulations/{simulationId}/explanation` | Teks asal AI atau template. Frontend tetap memegang hasil deterministik jika layanan gagal atau dibatasi. |
 
 ## Contoh sintetis
+
+Template bawang merah Nawungan menyimpan item budidaya dan satuan, sementara biaya dan kuantitas lokal belum terverifikasi. Fixture berisi angka hanya untuk pengujian dan diberi label `CONTOH SINTETIS`; jangan pakai angka itu sebagai praktek atau harga petani.
 
 Isi satu baris anggaran pada draf. Perhitungan baris ini adalah 20 unit × Rp8.000. Tambahkan baris lain sesuai tahap serta data yang diperlukan ketika simulasi.
 

@@ -9,7 +9,7 @@ MVP memakai **modular monolith**. Satu repository, satu aplikasi Next.js, dan sa
 ```text
 src/
   app/                  # ada: layout dan halaman awal
-    api/v1/             # rencana: Route Handlers sesuai OpenAPI
+    api/v1/             # route pilot/cuaca tersedia; route bisnis lain direncanakan
   features/             # rencana, dibuat per fitur
     access/
     plans/
@@ -30,11 +30,14 @@ Satu fitur dapat menyentuh route, modul, UI, dan tes di satu PR. Pemilik fitur d
 | Aktor | Akses |
 | --- | --- |
 | Tamu | Katalog panen yang diterbitkan dan belum kedaluwarsa. |
+| Publik | Profil pilot dan cuaca kawasan dari titik referensi publik; tidak ada data akun, rencana, atau koordinat lahan. |
 | Petani | Rencana, simulasi, realisasi, penawaran, dan minat atas penawarannya sendiri. |
 | Pembeli | Minat sendiri dan detail kesepakatan yang melibatkannya. Tidak dapat membaca rencana, utang, atau data sumber petani. |
 | Juri | Persona petani atau pembeli dalam dataset sintetis yang sama dalam satu sesi demo. Dataset juri terisolasi dari pilot dan sesi demo lain. |
 
 Server menentukan identitas, role, namespace dataset, dan ownership. Katalog publik hanya menerima filter yang diizinkan. Detail privat di luar scope dan ID yang tidak ada mengembalikan 404. Role salah 403, sesi hilang 401. Semua data privat memakai cache private/no-store. Mutasi dari browser divalidasi origin/CSRF. Jangan log nomor kontak, nominal pinjaman, kredensial, atau data mentah survei. Record penjualan publik dan finansial dipisahkan pada proyeksi respons.
+
+`GET /api/v1/pilot` dan `GET /api/v1/seasonal-risk` adalah pengecualian publik karena hanya menyajikan fakta referensi pilot. Respons tetap `no-store`. Cache server cuaca bersifat sementara per proses: snapshot segar disimpan sampai waktu kedaluwarsa, dan snapshot provider terakhir boleh dipakai maksimal 35 hari sejak diambil bila refresh gagal. Cache ini tidak menjanjikan persistensi lintas restart atau berbagi antar replika.
 
 ## Anggaran, risiko dan proyeksi
 

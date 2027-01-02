@@ -329,6 +329,23 @@ test("planting dates before the first forecast month flag missing planting-month
   assert.ok(risk.reasons.some((reason) => reason.month === "2027-01" && reason.code === "thresholds_unvalidated"));
 });
 
+test("flags a planting month omitted between forecast months", () => {
+  const snapshot = seasonalRiskFixtures.fresh!;
+  const risk = assessSeasonalRisk(
+    PILOT_AREA_ID,
+    SHALLOT_CROP_ID,
+    "2027-02-08",
+    { ...snapshot, monthly: snapshot.monthly.filter(({ month }) => month !== "2027-02") },
+    new Date("2026-12-30T00:00:00.000Z"),
+  );
+
+  assert.equal(risk.status, "fresh");
+  assert.deepEqual(risk.reasons, [
+    { month: "2027-02", code: "forecast_horizon_missing" },
+    { month: "2027-03", code: "thresholds_unvalidated" },
+  ]);
+});
+
 test("weather service isolates cached snapshots from caller mutation and limits synthetic fallback to demo mode", async () => {
   const providerSnapshot = {
     ...seasonalRiskFixtures.fresh!,

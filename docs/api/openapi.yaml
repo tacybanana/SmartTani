@@ -2,7 +2,7 @@ openapi: 3.1.1
 info:
   title: SmartTani MVP
   version: 0.1.0-draft
-  description: Kontrak MVP; GET /pilot dan GET /seasonal-risk sudah tersedia sebagai route publik khusus referensi area pilot. Route bisnis lain masih berupa kontrak. Lihat docs/api/API-CONTRACT.md dan docs/specs/SYSTEM.md.
+  description: Kontrak MVP. GET /pilot dan GET /seasonal-risk tersedia untuk referensi publik pilot. Route penjelasan menolak akses sampai sesi, penyimpanan simulasi, dan pembatasan request siap. Lihat docs/api/API-CONTRACT.md dan docs/specs/SYSTEM.md.
 servers:
   - url: /api/v1
 security:
@@ -1026,7 +1026,7 @@ components:
       required: [month, precipitationMm]
       properties:
         month: { $ref: '#/components/schemas/Month' }
-        precipitationMm: { type: [number, 'null'], minimum: 0, description: Monthly rainfall in mm according to SeasonalSnapshot.variable (precipitation_mean is ensemble mean, not single-member sum). }
+        precipitationMm: { type: [number, 'null'], minimum: 0, description: "Monthly rainfall in mm according to SeasonalSnapshot.variable (precipitation_mean is ensemble mean, not single-member sum)." }
     SeasonalSnapshot:
       type: object
       additionalProperties: false
